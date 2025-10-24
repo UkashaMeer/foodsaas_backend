@@ -1,27 +1,41 @@
 import mongoose, { Schema } from "mongoose";
 
 const OrderSchema = new Schema({
-    orderNumber: {type: String, unique: true},
-    items: [{ type: mongoose.Schema.Types.ObjectId, ref: "Item" }],
+    orderNumber: { type: String, unique: true },
+    items: [
+        {
+            itemId: { type: mongoose.Schema.Types.ObjectId, ref: "Item", required: true },
+            quantity: { type: Number, default: 1 },
+            selectedAddons: [
+                {
+                    categoryName: String,
+                    options: [
+                        {
+                            name: String,
+                            price: Number
+                        }
+                    ]
+                }
+            ],
+            subtotal: { type: Number, required: true }
+        }
+    ],
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     riderId: { type: mongoose.Schema.Types.ObjectId, ref: "Rider" },
-    instructions: String,
-    totalPrice: Number,
+    fullName: { type: String, required: true },
+    phoneNumber: { type: Number, required: true },
+    email: { type: String, required: true },
+    address: { type: String, required: true },
+    city: { type: String, required: true },
+    paymentMethod: { type: String, required: true },
+    totalPrice: { type: Number, required: true },
+    deliveryCharges: { type: Number, required: true },
     discount: Number,
-    deliveryCharges: Number,
-    isFreeDelivery: Boolean,
+    instructions: String,
     orderedAt: { type: Date, default: Date.now },
     deliveredAt: Date,
     cancelledAt: Date,
     estimatedDeliveryTime: Date,
-    paymentMethodId: { type: mongoose.Schema.Types.ObjectId, ref: "PaymentMethod" },
-    address: {
-        label: String,
-        address: String,
-        longitude: Number,
-        latitude: Number,
-        isDefault: { type: Boolean, default: false }
-    },
     status: {
         type: String,
         enum: ["PENDING", "ACCEPTED", "PREPARING", "ON_THE_WAY", "DELIVERED", "CANCELLED"],
