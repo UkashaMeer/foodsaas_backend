@@ -11,17 +11,19 @@ import cartItemRoutes from "./routes/cartitem.routes.js";
 const app = e()
 const PORT = 5000
 
+app.use(e.json())
+
 const allowedOrigins = [
   "https://foodsaas-frontend-kx1fewmt4-ukashameers-projects.vercel.app",
-  "http://localhost:3000" // for local testing
+  "http://localhost:3000"
 ];
 
 app.use(cors({
     origin: allowedOrigins,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"]
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: true,
 }))
-app.use(e.json())
 app.use(e.urlencoded({ extended: true }))
 
 connectMongodb(process.env.MONGODB_URL).then(() => {
