@@ -135,3 +135,51 @@ export const deleteCartItem = async (req, res) => {
         })
     }
 }
+
+
+export const updateCartItem = async (req, res) => {
+    try {
+        const { userId, guestId, cartItemId, quantity } = req.body
+
+        if (!cartItemId || !quantity) {
+            return res.status(400).json({
+                status: 400,
+                error: "cartItemId is required",
+            });
+        }
+
+        const filter = userId ? { userId } : { guestId }
+
+        const updateFilter = { ...filter, _id: cartItemId }
+
+        const cartItem = await cartitemModel.findOne(updateFilter).populate("itemId")
+        if (!cartItem) {
+            return res.status(400).json({
+                status: 400,
+                error: "Cart item not found",
+            });
+        }
+
+        const basePrice = cartItem.itemId.isOnDiscount ? cartItem.itemId.discountPrice : cartItem.itemId.price
+        const addonTotal = cartItem.selectedAddons
+            .flatMap(a => a.options)
+            .reduce((sum, opt) => sum + (opt.price || 0), 0)
+        const newSubtotal = (basePrice + addonTotal) * quantity
+        cartItem.quantity = quantity
+        cartItem.subtotal = newSubtotal
+        await cartItem.save()
+
+        return res.status(200).json({
+            status: 200,
+            message: "Item update successfully.",
+            cartItem
+        })
+
+    } catch (err) {
+        console.log(`Delete Cart Item Error` + err)
+        res.status(500).json({
+            status: 500,
+            error: "Internal server error!"
+        })
+    }
+}
