@@ -15,6 +15,7 @@ app.use(e.json())
 
 const allowedOrigins = [
   "https://foodsaas-frontend-kx1fewmt4-ukashameers-projects.vercel.app",
+  "https://foodsaas-frontend-ley951n04-ukashameers-projects.vercel.app",
   "http://localhost:3000"
 ];
 
