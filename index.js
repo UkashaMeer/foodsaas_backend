@@ -11,8 +11,13 @@ import cartItemRoutes from "./routes/cartitem.routes.js";
 const app = e()
 const PORT = 5000
 
+const allowedOrigins = [
+  "https://foodsaas-frontend-kx1fewmt4-ukashameers-projects.vercel.app",
+  "http://localhost:3000" // for local testing
+];
+
 app.use(cors({
-    origin: "http://localhost:3000",
+    origin: allowedOrigins,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
 }))
