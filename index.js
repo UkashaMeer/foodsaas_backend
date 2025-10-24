@@ -1,0 +1,40 @@
+import dotenv from "dotenv"
+dotenv.config()
+import e from "express";
+import cors from "cors"
+import { connectMongodb } from "./connection.js";
+import userRoutes from "./routes/user.routes.js";
+import categoryRoutes from "./routes/category.routes.js";
+import itemRoutes from "./routes/item.routes.js";
+import cartItemRoutes from "./routes/cartitem.routes.js";
+
+const app = e()
+const PORT = 5000
+
+app.use(cors({
+    origin: "http://localhost:3000",
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
+}))
+app.use(e.json())
+app.use(e.urlencoded({ extended: true }))
+
+connectMongodb(process.env.MONGODB_URL).then(() => {
+    console.log("Mongodb is connected")
+})
+
+app.use("/api/user", userRoutes)
+app.use("/api", categoryRoutes)
+app.use("/api", itemRoutes)
+app.use("/api", cartItemRoutes)
+
+app.get("/", (req, res) => {
+    res.status(200).json({
+        status: "success",
+        message: "Hello"
+    })
+})
+
+app.listen(PORT, () => {
+    console.log(`Server Running on ${PORT}`)
+})
