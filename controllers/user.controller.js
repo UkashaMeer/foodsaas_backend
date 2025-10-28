@@ -1,9 +1,10 @@
 import bcrypt from "bcrypt"
-import jwt from "jsonwebtoken"
+import fs from "fs"
 import userModel from "../models/user.model.js"
 import { sendEmail } from "../utils/email.util.js"
 import { otpGenerator } from "../utils/otpGenerator.util.js"
 import { createToken } from "../utils/jwt.util.js"
+import cloudinary from "../config/cloudinary.js"
 
 export const Register = async (req, res) => {
     try {
@@ -14,7 +15,7 @@ export const Register = async (req, res) => {
             error: "Invalid Inputs"
         })
 
-        const {otp, otpExpiresAt} = otpGenerator()
+        const { otp, otpExpiresAt } = otpGenerator()
         const hashedPassword = await bcrypt.hash(password, 12)
 
         const user = await userModel.create({
@@ -108,6 +109,13 @@ export const Login = async (req, res) => {
 
         const user = await userModel.findOne({ email })
 
+        if (!user) {
+            return res.status(404).json({
+                status: 404,
+                error: "User Not Found!"
+            })
+        }
+
         if (!user.isEmailVerified) {
             return res.status(400).json({
                 status: 400,
@@ -177,7 +185,7 @@ export const ResendOTP = async (req, res) => {
             error: "User not found"
         })
 
-        const {otp, otpExpiresAt} = otpGenerator()
+        const { otp, otpExpiresAt } = otpGenerator()
         user.otpCode = otp
         user.otpExpiresAt = otpExpiresAt
         await user.save()
@@ -214,8 +222,8 @@ export const ForgetPassword = async (req, res) => {
             status: 400,
             error: "User not found"
         })
-        
-        const {otp, otpExpiresAt} = otpGenerator()
+
+        const { otp, otpExpiresAt } = otpGenerator()
         user.otpCode = otp
         user.otpExpiresAt = otpExpiresAt
         await user.save()
@@ -287,7 +295,7 @@ export const VerifyResetPasswordOTP = async (req, res) => {
 console.log("Hello")
 
 export const ResetPassword = async (req, res) => {
-    try{
+    try {
         const { email, newPassword } = req.body
         if (!email || !newPassword) return res.status(400).json({
             status: 400,
@@ -303,12 +311,12 @@ export const ResetPassword = async (req, res) => {
         const newhashedPassword = await bcrypt.hash(newPassword, 12)
         user.password = newhashedPassword
         await user.save()
-        
+
         return res.status(200).json({
             status: 200,
             message: "Password Reset Successfully"
         })
-        
+
     }
     catch (err) {
         console.error(`Reset Password OTP Error: ${err}`)
@@ -316,5 +324,70 @@ export const ResetPassword = async (req, res) => {
             status: 500,
             error: "Internal Server Error."
         })
+    }
+}
+
+export const UserProfile = async (req, res) => {
+    try {
+        const user = await userModel
+            .findById(req.user._id)
+            .select("-password -salt -otpCode -otpExpiresAt -__v");
+
+        if (!user) {
+            return res.status(404).json({ status: 404, error: "User not found" });
+        }
+
+        const userData = {
+            ...user.toObject(),
+            profilePicture: user.profilePicture || "https://cdn-icons-png.flaticon.com/512/149/149071.png",
+            dateOfBirth: user.dateOfBirth || "",
+        };
+
+        res.status(200).json({
+            status: 200,
+            user: userData,
+        });
+    } catch (err) {
+        console.error("Profile Fetch Error:", err);
+        res.status(500).json({ status: 500, error: "Internal Server Error" });
+    }
+}
+
+
+export const UpdateUser = async (req, res) => {
+    try {
+
+        const { name, email, phoneNumber, dateOfBirth, gender, addresses } = req.body
+        const file = req.file
+
+        const user  = await userModel.findById(req.user._id).select("-password -salt -otpCode -otpExpiresAt -__v")
+        if (!user) return res.status(404).json({ status: 404, error: "User not found" })
+
+        if (file) {
+            const result = await cloudinary.uploader.upload(file.path, {
+                folder: "users"
+            })
+            user.profilePicture = result.secure_url
+            fs.unlinkSync(file.path)
+        }
+        
+
+        if (name) user.name = name
+        if (email) user.email = email
+        if (phoneNumber) user.phoneNumber = phoneNumber
+        if (dateOfBirth) user.dateOfBirth = dateOfBirth
+        if (gender) user.gender = gender.toUpperCase()
+        if (addresses) user.addresses = addresses
+        user.save()
+
+        return res.status(200).json({
+            status: 200,
+            message: "Profile updated successfully.",
+            user
+        })
+
+    } catch (err) {
+        console.error("Update User Error:", err);
+        res.status(500).json({ status: 500, error: "Internal Server Error" });
     }
 }

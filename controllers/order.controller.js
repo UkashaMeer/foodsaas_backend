@@ -1,6 +1,7 @@
 import userModel from "../models/user.model.js"
 import itemModel from "../models/item.model.js"
 import orderModel from "../models/order.model.js"
+import cartitemModel from "../models/cartitem.model.js";
 
 export const createOrder = async (req, res) => {
   try {
@@ -31,14 +32,12 @@ export const createOrder = async (req, res) => {
       return res.status(400).json({ error: "Fill all required fields!" });
     }
 
-    // ✅ Check if user exists
     const user = await userModel.findById(userId);
     if (!user) return res.status(404).json({ error: "User not found!" });
 
     let validatedItems = [];
     let totalOrderAmount = 0;
 
-    // ✅ Validate items and calculate total
     for (const cartItem of items) {
       const dbItem = await itemModel.findById(cartItem.itemId);
       if (!dbItem) {
@@ -47,7 +46,6 @@ export const createOrder = async (req, res) => {
         });
       }
 
-      // 🧮 Calculate item price with addons
       const basePrice = dbItem.isOnDiscount
         ? dbItem.discountPrice
         : dbItem.price;
@@ -74,10 +72,8 @@ export const createOrder = async (req, res) => {
       });
     }
 
-    // ✅ Add delivery fee
     totalOrderAmount += deliveryFee;
 
-    // ✅ Create order
     const orderNumber = "ORD-" + Date.now();
     const newOrder = await orderModel.create({
       orderNumber,
@@ -94,8 +90,8 @@ export const createOrder = async (req, res) => {
       instructions
     });
 
-    // ✅ Populate items for UI/Admin display
     const populatedOrder = await newOrder.populate("items.itemId");
+    await cartitemModel.deleteMany({ userId })
 
     return res.status(201).json({
       status: 201,
@@ -111,3 +107,30 @@ export const createOrder = async (req, res) => {
     });
   }
 };
+
+
+export const getOrderByUserId = async (req, res) => {
+  try {
+
+    const userId = req.user._id
+
+    const orders = await orderModel.find({ userId }).populate("items.itemId").sort({ createdAt: -1 })
+
+    return res.status(200).json({
+      status: 200,
+      message: orders.length > 0
+        ? "User orders fetched successfully."
+        : "No orders found for this user.",
+      count: orders.length,
+      orders: orders
+    })
+
+
+  } catch (err) {
+    console.error("Get Order By User ID Error:", err);
+    return res.status(500).json({
+      status: 500,
+      error: "Internal Server Error",
+    });
+  }
+}
