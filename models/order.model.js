@@ -36,6 +36,11 @@ const OrderSchema = new Schema({
     deliveredAt: Date,
     cancelledAt: Date,
     estimatedDeliveryTime: Date,
+
+    stripePaymentIntentId: String,
+    stripeClientSecret: String,
+    stripeCustomerId: String,
+
     status: {
         type: String,
         enum: ["PENDING", "ACCEPTED", "PREPARING", "ON_THE_WAY", "DELIVERED", "CANCELLED"],
