@@ -129,9 +129,6 @@ export const Login = async (req, res) => {
                 error: "User Not Found"
             });
         }
-
-
-
         const isMatch = await bcrypt.compare(password, user.password)
 
         if (!isMatch) {

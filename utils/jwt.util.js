@@ -6,6 +6,7 @@ export const createToken = (user) => {
         name: user.name,
         email: user.email,
         phoneNumber: user.phoneNumber,
+        role: user.role,
         createdAt: user.createdAt
     }
 

@@ -4,8 +4,8 @@ import categoryModel from "../models/category.model.js"
 
 export const createCategory = async (req, res) => {
     try {
-        
-        const { name, description } = req.body
+
+        const { name, description, isActive } = req.body
 
         if (!name) return res.status(400).json({
             status: 400,
@@ -28,7 +28,8 @@ export const createCategory = async (req, res) => {
             name: name,
             description: description,
             images: uploadedImages,
-            numberOfItems: 0
+            numberOfItems: 0,
+            isActive: isActive
         })
 
         return res.status(201).json({
@@ -49,7 +50,7 @@ export const createCategory = async (req, res) => {
 
 
 export const getCategories = async (req, res) => {
-    try{
+    try {
 
         const categories = await categoryModel.find({}).populate("items")
 
@@ -64,7 +65,7 @@ export const getCategories = async (req, res) => {
             categories: categories
         })
 
-    }catch(err){
+    } catch (err) {
         console.error(`Get Categories Error: ${err}`)
         return res.status(500).json({
             status: 500,
@@ -75,14 +76,14 @@ export const getCategories = async (req, res) => {
 
 
 export const updateCategory = async (req, res) => {
-    try{
+    try {
         const id = req.params.id
-        const { name, description, isActive } = req.body
+        let { name, description, isActive } = req.body
         const imageFiles = req.files
-        
+
         const category = await categoryModel.findById(id)
 
-        if (!category){
+        if (!category) {
             return res.status(400).json({
                 status: 404,
                 error: "Category not found."
@@ -91,11 +92,13 @@ export const updateCategory = async (req, res) => {
 
         if (name) category.name = name
         if (description) category.description = description
+        if (isActive === "true") isActive = true;
+        if (isActive === "false") isActive = false;
         if (typeof isActive === "boolean") category.isActive = isActive
 
-        if (imageFiles && imageFiles.length > 0){
+        if (imageFiles && imageFiles.length > 0) {
             const uploadedImages = []
-            for (const file of imageFiles){
+            for (const file of imageFiles) {
                 const result = await cloudinary.uploader.upload(file.path, {
                     folder: "categories"
                 })
@@ -116,7 +119,7 @@ export const updateCategory = async (req, res) => {
         })
 
 
-    }catch(err){
+    } catch (err) {
         console.error(`Update Category Error: ${err}`)
         return res.status(500).json({
             status: 500,
@@ -127,13 +130,13 @@ export const updateCategory = async (req, res) => {
 
 
 export const deleteCategory = async (req, res) => {
-    try{
-        
+    try {
+
         const id = req.params.id
 
         const category = await categoryModel.findByIdAndDelete(id)
 
-        if (!category){
+        if (!category) {
             return res.status(400).json({
                 status: 404,
                 error: "Category not found."
@@ -145,7 +148,7 @@ export const deleteCategory = async (req, res) => {
             message: "Category deleted successfully."
         })
 
-    }catch(err){
+    } catch (err) {
         console.error(`Delete Category Error: ${err}`)
         return res.status(500).json({
             status: 500,

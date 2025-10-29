@@ -44,14 +44,18 @@ export const createItem = async (req, res) => {
             addons: addons
         })
 
-        category.numberOfItems += 1;
-        await category.save()
+        await categoryModel.updateOne(
+            { _id: categoryId },
+            {
+                $push: { items: item._id },
+                $inc: { numberOfItems: 1 }
+            })
 
         return res.status(201).json({
-            status: 201,
-            message: "Item created successfully.",
-            item: item
-        })
+                status: 201,
+                message: "Item created successfully.",
+                item: item
+            })
 
     } catch (err) {
         console.log(`Create Item Error: ${err}`)
