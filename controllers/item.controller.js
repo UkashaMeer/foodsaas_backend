@@ -18,6 +18,19 @@ export const createItem = async (req, res) => {
         const category = await categoryModel.findById(categoryId)
         if (!category) return res.status(404).json({ error: "Category not Found." })
 
+        let parsedAddons = [];
+        try {
+            if (addons && typeof addons === 'string') {
+                parsedAddons = JSON.parse(addons);
+                console.log("Parsed addons:", parsedAddons);
+            } else if (Array.isArray(addons)) {
+                parsedAddons = addons;
+            }
+        } catch (parseError) {
+            console.log('Addons parse error:', parseError);
+            parsedAddons = [];
+        }
+
         const uploadedImages = []
 
         if (imageFiles && imageFiles.length > 0) {
@@ -41,7 +54,7 @@ export const createItem = async (req, res) => {
             isAvailable: isAvailable,
             images: uploadedImages,
             categoryId: categoryId,
-            addons: addons
+            addons: parsedAddons
         })
 
         await categoryModel.updateOne(
@@ -52,10 +65,10 @@ export const createItem = async (req, res) => {
             })
 
         return res.status(201).json({
-                status: 201,
-                message: "Item created successfully.",
-                item: item
-            })
+            status: 201,
+            message: "Item created successfully.",
+            item: item
+        })
 
     } catch (err) {
         console.log(`Create Item Error: ${err}`)
@@ -120,59 +133,119 @@ export const getItems = async (req, res) => {
 
 export const updateItem = async (req, res) => {
     try {
-        const id = req.params.id
-        const { name, price, discountPrice, details, preparationTime, categoryId, isOnDiscount, isAvailable } = req.body
-        const imageFiles = req.files
+        const id = req.params.id;
+        const { 
+            name, 
+            price, 
+            discountPrice, 
+            details, 
+            preparationTime, 
+            categoryId, 
+            isOnDiscount, 
+            isAvailable, 
+            addons 
+        } = req.body;
+        
+        const imageFiles = req.files;
 
-        const item = await itemModel.findById(id)
-
+        const item = await itemModel.findById(id);
         if (!item) {
             return res.status(404).json({
                 status: 404,
                 error: "Item not found"
-            })
+            });
         }
 
-        if (name) item.name = name
-        if (price) item.price = price
-        if (discountPrice) item.discountPrice = price
-        if (details) item.details = details
-        if (preparationTime) item.preparationTime = preparationTime
-        if (categoryId) item.categoryId = categoryId
-        if (isOnDiscount) item.isOnDiscount = isOnDiscount
-        if (isAvailable) item.isAvailable = isAvailable
+        const oldCategoryId = item.categoryId;
+
+        if (categoryId) {
+            const category = await categoryModel.findById(categoryId);
+            if (!category) {
+                return res.status(404).json({ 
+                    status: 404,
+                    error: "Category not found." 
+                });
+            }
+        }
+
+        if (name !== undefined) item.name = name;
+        if (price !== undefined) item.price = parseFloat(price);
+        
+        if (discountPrice !== undefined) {
+            item.discountPrice = discountPrice ? parseFloat(discountPrice) : null;
+        }
+        
+        if (details !== undefined) item.details = details;
+        if (preparationTime !== undefined) item.preparationTime = preparationTime;
+        if (categoryId !== undefined) item.categoryId = categoryId;
+        
+        if (isOnDiscount !== undefined) {
+            item.isOnDiscount = isOnDiscount === 'true' || isOnDiscount === true;
+        }
+        
+        if (isAvailable !== undefined) {
+            item.isAvailable = isAvailable === 'true' || isAvailable === true;
+        }
+
+        if (addons !== undefined) {    
+            let parsedAddons = [];
+            try {
+                if (typeof addons === 'string') {
+                    parsedAddons = JSON.parse(addons);
+                } else if (Array.isArray(addons)) {
+                    parsedAddons = addons;
+                }
+            } catch (parseError) {
+                parsedAddons = [];
+            }
+            item.addons = parsedAddons;
+        }
 
         if (imageFiles && imageFiles.length > 0) {
-            const uploadedImages = []
+            const uploadedImages = [];
             for (const file of imageFiles) {
                 const result = await cloudinary.uploader.upload(file.path, {
                     folder: "items"
-                })
-
-                uploadedImages.push(result.secure_url)
-                fs.unlinkSync(file.path)
+                });
+                uploadedImages.push(result.secure_url);
+                fs.unlinkSync(file.path);
             }
-
-            item.images = uploadedImages
+            item.images = uploadedImages;
         }
 
-        await item.save()
+        if (categoryId && oldCategoryId !== categoryId) {
+            await categoryModel.updateOne(
+                { _id: oldCategoryId },
+                { 
+                    $pull: { items: item._id },
+                    $inc: { numberOfItems: -1 }
+                }
+            );
+
+            await categoryModel.updateOne(
+                { _id: categoryId },
+                { 
+                    $addToSet: { items: item._id }, 
+                    $inc: { numberOfItems: 1 }
+                }
+            );
+        }
+
+        await item.save();
 
         return res.status(200).json({
             status: 200,
-            message: "Item Updated Successfully.",
+            message: "Item updated successfully.",
             item: item
-        })
+        });
 
-    }
-    catch (err) {
-        console.log(`Update Item Error` + err)
+    } catch (err) {
         res.status(500).json({
             status: 500,
             error: "Internal server error!"
-        })
+        });
     }
-}
+};
 
 
 export const deleteItem = async (req, res) => {
