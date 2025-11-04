@@ -134,3 +134,74 @@ export const getOrderByUserId = async (req, res) => {
     });
   }
 }
+
+
+export const getAllOrders = async (req, res) => {
+  try {
+
+    const orders = await orderModel
+      .find()
+      .populate({
+        path: "items.itemId",
+        select: "name details price discountPrice isOnDiscount isAvailable preparationTime images addons categoryId",
+        populate: {
+          path: "categoryId",
+          select: "name slug",
+        },
+      })
+      .populate("userId", "name email phoneNumber dateOfBirth gender isEmailVerified role orderType")
+      .populate("riderId", "name phoneNumber vehicleNumber")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      status: 200,
+      message: orders.length > 0
+        ? "All orders fetched successfully."
+        : "No orders found.",
+      count: orders.length,
+      orders: orders
+    })
+
+  } catch (err) {
+    console.error("getAllOrders Error:", err);
+    return res.status(500).json({
+      status: 500,
+      error: "Internal Server Error",
+    });
+  }
+}
+
+
+export const updateOrderStatus = async (req, res) => {
+  try {
+    
+    const { orderId, status } = req.body
+
+    const orderToUpdate = await orderModel.findById(orderId)
+
+    if (!orderToUpdate) return res.status(404).json({ error: "Order not found!" }); 
+
+
+    if (status === "ACCEPTED") orderToUpdate.status = status
+    if (status === "CANCELLED") orderToUpdate.status = status
+    if (status === "PREPARING") orderToUpdate.status = status
+    if (status === "ON_THE_WAY") orderToUpdate.status = status
+    if (status === "DELIVERED") orderToUpdate.status = status
+
+    orderToUpdate.save()
+
+    return res.status(200).json({
+      status: 200,
+      message: "Order Status Updated Successfully!"
+    })
+
+
+  } catch (err) {
+    console.error("updateOrderStatus Error:", err);
+    return res.status(500).json({
+      status: 500,
+      error: "Internal Server Error",
+    });
+  }
+}
