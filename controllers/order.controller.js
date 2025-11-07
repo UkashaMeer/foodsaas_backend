@@ -1,7 +1,32 @@
+import Stripe from "stripe";
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY)
 import userModel from "../models/user.model.js"
 import itemModel from "../models/item.model.js"
 import orderModel from "../models/order.model.js"
 import cartitemModel from "../models/cartitem.model.js";
+import transactionModel from "../models/transaction.model.js";
+
+export const createPaymentIntent = async (req, res) => {
+  try {
+    const { amount, currency = 'pkr' } = req.body;
+
+    // Create a PaymentIntent with the order amount and currency
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount: Math.round(amount * 100), // Stripe expects amount in cents/pence
+      currency: currency,
+      automatic_payment_methods: {
+        enabled: true,
+      },
+    });
+
+    res.status(200).json({
+      clientSecret: paymentIntent.client_secret,
+    });
+  } catch (error) {
+    console.error('Error creating PaymentIntent:', error);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+};
 
 export const createOrder = async (req, res) => {
   try {
@@ -75,32 +100,187 @@ export const createOrder = async (req, res) => {
     totalOrderAmount += deliveryFee;
 
     const orderNumber = "ORD-" + Date.now();
-    const newOrder = await orderModel.create({
-      orderNumber,
-      userId,
-      items: validatedItems,
-      fullName,
-      phoneNumber,
-      email,
-      address,
-      city,
-      paymentMethod,
-      totalPrice: totalOrderAmount,
-      deliveryCharges: deliveryFee,
-      instructions
-    });
 
-    const populatedOrder = await newOrder.populate("items.itemId");
-    await cartitemModel.deleteMany({ userId })
 
-    return res.status(201).json({
-      status: 201,
-      message: "Order created successfully!",
-      order: populatedOrder,
-    });
+    if (paymentMethod === 'card') {
+      // Convert PKR to USD (approximate rate - use a live API for production)
+      const exchangeRate = 0.0036; // 1 PKR = 0.0036 USD
+      const amountInUSD = totalOrderAmount * exchangeRate;
 
+      const paymentIntent = await stripe.paymentIntents.create({
+        amount: Math.round(amountInUSD * 100), // Convert to cents
+        currency: 'usd',
+        payment_method_types: ['card'],
+        metadata: {
+          userId: userId.toString(),
+          orderNumber: orderNumber,
+          originalAmountPKR: totalOrderAmount,
+          exchangeRate: exchangeRate
+        }
+      });
+
+      const transaction = await transactionModel.create({
+        orderId: null,
+        userId,
+        amount: totalOrderAmount,
+        currency: "PKR",
+        method: "card",
+        status: "pending",
+        stripePaymentIntentId: paymentIntent.id,
+        gatewayFee: 0,
+        netAmount: totalOrderAmount,
+        description: `Payment for order ${orderNumber}`
+      });
+
+      // Create the order with PENDING payment status and stripePaymentIntentId
+      const newOrder = await orderModel.create({
+        orderNumber,
+        userId,
+        items: validatedItems,
+        fullName,
+        phoneNumber,
+        email,
+        address,
+        city,
+        paymentMethod,
+        totalPrice: totalOrderAmount,
+        deliveryCharges: deliveryFee,
+        instructions,
+        stripePaymentIntentId: paymentIntent.id,
+        paymentStatus: 'PENDING',
+        exchangeRate: exchangeRate, // Store exchange rate for reference
+        originalCurrency: 'PKR',
+        chargedAmountUSD: amountInUSD,
+        transactionId: transaction._id
+      });
+
+      await transactionModel.findByIdAndUpdate(transaction._id, {
+        orderId: newOrder._id
+      });
+
+      const populatedOrder = await newOrder.populate("items.itemId");
+
+      return res.status(201).json({
+        status: 201,
+        message: "Order created successfully!",
+        order: populatedOrder,
+        clientSecret: paymentIntent.client_secret
+      });
+    } else {
+
+      const transaction = await transactionModel.create({
+        orderId: null,
+        userId,
+        amount: totalOrderAmount,
+        currency: "PKR",
+        method: "cod",
+        status: "completed", // COD is considered completed immediately
+        description: `COD payment for order ${orderNumber}`,
+        paidAt: new Date()
+      });
+
+      const newOrder = await orderModel.create({
+        orderNumber,
+        userId,
+        items: validatedItems,
+        fullName,
+        phoneNumber,
+        email,
+        address,
+        city,
+        paymentMethod,
+        totalPrice: totalOrderAmount,
+        deliveryCharges: deliveryFee,
+        instructions,
+        transactionId: transaction._id
+      });
+
+      await transactionModel.findByIdAndUpdate(transaction._id, {
+        orderId: newOrder._id
+      });
+
+      const populatedOrder = await newOrder.populate("items.itemId");
+      await cartitemModel.deleteMany({ userId })
+
+      return res.status(201).json({
+        status: 201,
+        message: "Order created successfully!",
+        order: populatedOrder,
+      });
+    }
   } catch (err) {
     console.error("Create Order Error:", err);
+    return res.status(500).json({
+      status: 500,
+      error: "Internal Server Error",
+    });
+  }
+};
+
+export const confirmStripePayment = async (req, res) => {
+  try {
+    const { orderId, paymentIntentId } = req.body;
+
+    // Find the order
+    const order = await orderModel.findById(orderId);
+    if (!order) {
+      return res.status(404).json({
+        status: 404,
+        error: "Order not found",
+      });
+    }
+
+    // Retrieve payment intent from Stripe
+    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+
+    if (paymentIntent.status === 'succeeded') {
+      // Update transaction status
+      await transactionModel.findOneAndUpdate(
+        { stripePaymentIntentId: paymentIntentId },
+        {
+          status: "completed",
+          paidAt: new Date(),
+          stripePaymentMethod: paymentIntent.payment_method,
+          gatewayFee: paymentIntent.application_fee_amount ? paymentIntent.application_fee_amount / 100 : 0,
+          netAmount: order.totalPrice // Adjust if you have gateway fees
+        }
+      );
+
+      // Update order status
+      const updatedOrder = await orderModel.findByIdAndUpdate(
+        orderId,
+        {
+          paymentStatus: 'PAID',
+          status: 'ACCEPTED'
+        },
+        { new: true }
+      ).populate("items.itemId");
+
+      // Clear user's cart
+      await cartitemModel.deleteMany({ userId: order.userId });
+
+      return res.status(200).json({
+        status: 200,
+        message: "Payment confirmed successfully!",
+        order: updatedOrder,
+      });
+    } else {
+      // Update transaction as failed
+      await transactionModel.findOneAndUpdate(
+        { stripePaymentIntentId: paymentIntentId },
+        {
+          status: "failed",
+          failedAt: new Date()
+        }
+      );
+
+      return res.status(400).json({
+        status: 400,
+        error: `Payment not successful. Current status: ${paymentIntent.status}`,
+      });
+    }
+  } catch (error) {
+    console.error('Error confirming payment:', error);
     return res.status(500).json({
       status: 500,
       error: "Internal Server Error",
@@ -175,12 +355,12 @@ export const getAllOrders = async (req, res) => {
 
 export const updateOrderStatus = async (req, res) => {
   try {
-    
+
     const { orderId, status } = req.body
 
     const orderToUpdate = await orderModel.findById(orderId)
 
-    if (!orderToUpdate) return res.status(404).json({ error: "Order not found!" }); 
+    if (!orderToUpdate) return res.status(404).json({ error: "Order not found!" });
 
 
     if (status === "ACCEPTED") orderToUpdate.status = status

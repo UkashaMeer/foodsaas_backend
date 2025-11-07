@@ -97,7 +97,7 @@ export const getItems = async (req, res) => {
             filter.price = { $lte: maxPrice }
         }
 
-        const categories = await categoryModel.find()
+        const categories = await categoryModel.find({ isActive: true })
 
         const categoryWithItems = await Promise.all(
             categories.map(async (category) => {

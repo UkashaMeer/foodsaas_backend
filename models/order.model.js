@@ -50,7 +50,11 @@ const OrderSchema = new Schema({
         type: String,
         enum: ["PENDING", "PAID", "FAILED"],
         default: "PENDING"
-    }
+    },
+    transactionId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Transaction"
+    },
 
 }, { timestamps: true })
 

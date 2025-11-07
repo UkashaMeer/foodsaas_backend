@@ -8,6 +8,7 @@ import categoryRoutes from "./routes/category.routes.js";
 import itemRoutes from "./routes/item.routes.js";
 import cartItemRoutes from "./routes/cartitem.routes.js";
 import orderRouter from "./routes/order.routes.js";
+import transactionRoutes from "./routes/transaction.routes.js";
 
 const app = e()
 const PORT = 5000
@@ -38,6 +39,7 @@ app.use("/api", categoryRoutes)
 app.use("/api", itemRoutes)
 app.use("/api", cartItemRoutes)
 app.use("/api", orderRouter)
+app.use("/api", transactionRoutes)
 
 app.get("/", (req, res) => {
     res.status(200).json({
