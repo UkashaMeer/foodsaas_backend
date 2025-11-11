@@ -33,6 +33,8 @@ const OrderSchema = new Schema({
     discount: Number,
     instructions: String,
     orderedAt: { type: Date, default: Date.now },
+    pickedUpAt: Date,
+    onTheWayAt: Date,
     deliveredAt: Date,
     cancelledAt: Date,
     estimatedDeliveryTime: Date,

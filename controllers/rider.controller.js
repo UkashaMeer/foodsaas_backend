@@ -1,6 +1,7 @@
 import bcrypt from "bcrypt"
 import userModel from "../models/user.model.js"
 import riderModel from "../models/rider.model.js"
+import orderModel from "../models/order.model.js"
 
 export const createRider = async (req, res) => {
     try {
@@ -237,3 +238,442 @@ export const deleteRider = async (req, res) => {
     });
   }
 };
+
+
+export const getRiderByUserId = async (req, res) => {
+    try {
+        const { userId } = req.params
+
+        if (!userId) {
+            return res.status(400).json({ message: "User ID is required!" })
+        }
+
+        const rider = await riderModel
+            .findOne({ userId })
+            .populate("userId", "name email phoneNumber profilePicture gender")
+            .populate("currentOrder.orderId")
+            .populate({
+                path: "assignedOrders",
+                populate: {
+                    path: "items.itemId",
+                    select: "name images price"
+                }
+            })
+            .populate({
+                path: "ordersCompletedToday",
+                populate: {
+                    path: "items.itemId",
+                    select: "name images price"
+                }
+            })
+            .lean()
+
+        if (!rider) {
+            return res.status(404).json({ message: "Rider not found!" })
+        }
+
+        return res.status(200).json({
+            status: 200,
+            rider
+        })
+
+    } catch (err) {
+        console.error("getRiderByUserId Error:", err)
+        return res.status(500).json({
+            status: 500,
+            error: "Internal Server Error",
+        })
+    }
+}
+
+// Get rider's assigned orders
+export const getRiderAssignedOrders = async (req, res) => {
+    try {
+        const { riderId } = req.params
+
+        if (!riderId) {
+            return res.status(400).json({ message: "Rider ID is required!" })
+        }
+
+        const rider = await riderModel
+            .findById(riderId)
+            .populate({
+                path: "assignedOrders",
+                populate: [
+                    {
+                        path: "items.itemId",
+                        select: "name images price"
+                    },
+                    {
+                        path: "userId",
+                        select: "name phoneNumber"
+                    }
+                ]
+            })
+            .select("assignedOrders")
+
+        if (!rider) {
+            return res.status(404).json({ message: "Rider not found!" })
+        }
+
+        return res.status(200).json({
+            status: 200,
+            assignedOrders: rider.assignedOrders || []
+        })
+
+    } catch (err) {
+        console.error("getRiderAssignedOrders Error:", err)
+        return res.status(500).json({
+            status: 500,
+            error: "Internal Server Error",
+        })
+    }
+}
+
+// Get rider's order history
+export const getRiderOrderHistory = async (req, res) => {
+    try {
+        const { riderId } = req.params
+        const { period = "all" } = req.query // today, week, month, all
+
+        if (!riderId) {
+            return res.status(400).json({ message: "Rider ID is required!" })
+        }
+
+        let dateFilter = {}
+        const now = new Date()
+
+        if (period === "today") {
+            const startOfDay = new Date(now.setHours(0, 0, 0, 0))
+            dateFilter = { deliveredAt: { $gte: startOfDay } }
+        } else if (period === "week") {
+            const startOfWeek = new Date(now.setDate(now.getDate() - 7))
+            dateFilter = { deliveredAt: { $gte: startOfWeek } }
+        } else if (period === "month") {
+            const startOfMonth = new Date(now.setMonth(now.getMonth() - 1))
+            dateFilter = { deliveredAt: { $gte: startOfMonth } }
+        }
+
+        // Find orders delivered by this rider
+        const orders = await orderModel
+            .find({
+                riderId,
+                status: "DELIVERED",
+                ...dateFilter
+            })
+            .populate("items.itemId", "name images price")
+            .populate("userId", "name phoneNumber")
+            .sort({ deliveredAt: -1 })
+            .lean()
+
+        // Calculate earnings
+        const totalEarnings = orders.reduce((sum, order) => {
+            // Assuming delivery charge is 20% of order total or fixed amount
+            const deliveryEarning = order.deliveryCharges || Math.round(order.totalPrice * 0.2)
+            return sum + deliveryEarning
+        }, 0)
+
+        return res.status(200).json({
+            status: 200,
+            orders,
+            totalEarnings,
+            totalOrders: orders.length
+        })
+
+    } catch (err) {
+        console.error("getRiderOrderHistory Error:", err)
+        return res.status(500).json({
+            status: 500,
+            error: "Internal Server Error",
+        })
+    }
+}
+
+// Rider accepts an order
+export const acceptOrder = async (req, res) => {
+    try {
+        const { riderId, orderId } = req.body
+
+        if (!riderId || !orderId) {
+            return res.status(400).json({ message: "Rider ID and Order ID are required!" })
+        }
+
+        const rider = await riderModel.findById(riderId)
+        const order = await orderModel.findById(orderId)
+
+        if (!rider) {
+            return res.status(404).json({ message: "Rider not found!" })
+        }
+
+        if (!order) {
+            return res.status(404).json({ message: "Order not found!" })
+        }
+
+        if (rider.status !== "ONLINE") {
+            return res.status(400).json({ message: "Rider must be online to accept orders!" })
+        }
+
+        if (rider.currentOrder && rider.currentOrder.orderId) {
+            return res.status(400).json({ message: "Rider already has an active order!" })
+        }
+
+        // Update rider
+        rider.currentOrder = {
+            orderId: orderId,
+            status: "ACCEPTED",
+            assignedAt: new Date()
+        }
+        rider.status = "BUSY"
+        await rider.save()
+
+        // Update order
+        order.status = "ACCEPTED"
+        order.riderId = riderId
+        await order.save()
+
+        return res.status(200).json({
+            status: 200,
+            message: "Order accepted successfully!"
+        })
+
+    } catch (err) {
+        console.error("acceptOrder Error:", err)
+        return res.status(500).json({
+            status: 500,
+            error: "Internal Server Error",
+        })
+    }
+}
+
+// Rider updates order status
+export const updateOrderStatusByRider = async (req, res) => {
+    try {
+        const { riderId, orderId, status } = req.body
+
+        if (!riderId || !orderId || !status) {
+            return res.status(400).json({ message: "All fields are required!" })
+        }
+
+        const rider = await riderModel.findById(riderId)
+        const order = await orderModel.findById(orderId)
+
+        if (!rider) {
+            return res.status(404).json({ message: "Rider not found!" })
+        }
+
+        if (!order) {
+            return res.status(404).json({ message: "Order not found!" })
+        }
+
+        if (order.riderId.toString() !== riderId) {
+            return res.status(403).json({ message: "This order is not assigned to you!" })
+        }
+
+        // Update order status
+        order.status = status
+        
+        if (status === "PICKED_UP") {
+            order.pickedUpAt = new Date()
+            // Update rider's current order status
+            if (rider.currentOrder && rider.currentOrder.orderId.toString() === orderId) {
+                rider.currentOrder.status = "PICKED_UP"
+                rider.currentOrder.pickedUpAt = new Date()
+            }
+        } else if (status === "ON_THE_WAY") {
+            order.onTheWayAt = new Date()
+            if (rider.currentOrder && rider.currentOrder.orderId.toString() === orderId) {
+                rider.currentOrder.status = "ON_THE_WAY"
+                rider.currentOrder.onTheWayAt = new Date()
+            }
+        } else if (status === "DELIVERED") {
+            order.deliveredAt = new Date()
+            order.paymentStatus = "PAID"
+            
+            // Update rider stats
+            rider.deliveryStats.completedOrders += 1
+            rider.ordersCompletedToday.push(orderId)
+            
+            // Clear current order
+            rider.currentOrder = null
+            rider.status = "ONLINE"
+            
+            // Remove from assigned orders
+            rider.assignedOrders = rider.assignedOrders.filter(
+                assignedOrder => assignedOrder.toString() !== orderId
+            )
+        }
+
+        await order.save()
+        await rider.save()
+
+        return res.status(200).json({
+            status: 200,
+            message: `Order status updated to ${status}`
+        })
+
+    } catch (err) {
+        console.error("updateOrderStatusByRider Error:", err)
+        return res.status(500).json({
+            status: 500,
+            error: "Internal Server Error",
+        })
+    }
+}
+
+// Update rider's current location
+export const updateRiderLocation = async (req, res) => {
+    try {
+        const { riderId, latitude, longitude, address } = req.body
+
+        if (!riderId || !latitude || !longitude) {
+            return res.status(400).json({ message: "Rider ID and coordinates are required!" })
+        }
+
+        const rider = await riderModel.findById(riderId)
+
+        if (!rider) {
+            return res.status(404).json({ message: "Rider not found!" })
+        }
+
+        rider.currentLocation = {
+            latitude: parseFloat(latitude),
+            longitude: parseFloat(longitude),
+            address: address || rider.currentLocation?.address,
+            lastUpdated: new Date()
+        }
+
+        rider.lastActiveAt = new Date()
+        await rider.save()
+
+        return res.status(200).json({
+            status: 200,
+            message: "Location updated successfully"
+        })
+
+    } catch (err) {
+        console.error("updateRiderLocation Error:", err)
+        return res.status(500).json({
+            status: 500,
+            error: "Internal Server Error",
+        })
+    }
+}
+
+// Get available orders for rider
+export const getAvailableOrders = async (req, res) => {
+    try {
+        const { riderId } = req.params
+
+        if (!riderId) {
+            return res.status(400).json({ message: "Rider ID is required!" })
+        }
+
+        const rider = await riderModel.findById(riderId)
+        if (!rider) {
+            return res.status(404).json({ message: "Rider not found!" })
+        }
+
+        if (rider.status !== "ONLINE") {
+            return res.status(400).json({ message: "Rider must be online to see available orders!" })
+        }
+
+        // Find orders that are ready for delivery and not assigned to any rider
+        const availableOrders = await orderModel
+            .find({
+                status: { $in: ["ACCEPTED", "PREPARING"] },
+                riderId: { $exists: false }
+            })
+            .populate("items.itemId", "name images price")
+            .populate("userId", "name phoneNumber address")
+            .sort({ createdAt: -1 })
+            .lean()
+
+        return res.status(200).json({
+            status: 200,
+            availableOrders
+        })
+
+    } catch (err) {
+        console.error("getAvailableOrders Error:", err)
+        return res.status(500).json({
+            status: 500,
+            error: "Internal Server Error",
+        })
+    }
+}
+
+// Get rider dashboard stats
+export const getRiderDashboardStats = async (req, res) => {
+    try {
+        const { riderId } = req.params
+
+        if (!riderId) {
+            return res.status(400).json({ message: "Rider ID is required!" })
+        }
+
+        const rider = await riderModel.findById(riderId)
+        if (!rider) {
+            return res.status(404).json({ message: "Rider not found!" })
+        }
+
+        // Today's stats
+        const today = new Date()
+        today.setHours(0, 0, 0, 0)
+
+        const todayOrders = await orderModel.find({
+            riderId,
+            deliveredAt: { $gte: today },
+            status: "DELIVERED"
+        })
+
+        const todayEarnings = todayOrders.reduce((sum, order) => {
+            const deliveryEarning = order.deliveryCharges || Math.round(order.totalPrice * 0.2)
+            return sum + deliveryEarning
+        }, 0)
+
+        // Weekly stats
+        const weekStart = new Date(today)
+        weekStart.setDate(today.getDate() - 7)
+
+        const weekOrders = await orderModel.find({
+            riderId,
+            deliveredAt: { $gte: weekStart },
+            status: "DELIVERED"
+        })
+
+        const weekEarnings = weekOrders.reduce((sum, order) => {
+            const deliveryEarning = order.deliveryCharges || Math.round(order.totalPrice * 0.2)
+            return sum + deliveryEarning
+        }, 0)
+
+        const stats = {
+            today: {
+                orders: todayOrders.length,
+                earnings: todayEarnings
+            },
+            week: {
+                orders: weekOrders.length,
+                earnings: weekEarnings
+            },
+            overall: {
+                totalOrders: rider.deliveryStats.totalOrders,
+                completedOrders: rider.deliveryStats.completedOrders,
+                cancelledOrders: rider.deliveryStats.cancelledOrders
+            },
+            currentStatus: rider.status,
+            vehicleType: rider.vehicleType
+        }
+
+        return res.status(200).json({
+            status: 200,
+            stats
+        })
+
+    } catch (err) {
+        console.error("getRiderDashboardStats Error:", err)
+        return res.status(500).json({
+            status: 500,
+            error: "Internal Server Error",
+        })
+    }
+}

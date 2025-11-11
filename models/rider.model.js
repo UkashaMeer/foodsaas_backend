@@ -6,7 +6,7 @@ const RiderSchema = new Schema({
         orderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order" },
         status: {
             type: String,
-            enum: ["ASSIGNED", "PICKED_UP", "ON_THE_WAY", "DELIVERED", "CANCELLED"],
+            enum: ["ASSIGNED", "ACCEPTED", "ON_THE_WAY", "DELIVERED", "CANCELLED"],
             default: "ASSIGNED"
         },
         assignedAt: Date,
@@ -57,6 +57,7 @@ const RiderSchema = new Schema({
         totalOrders: { type: Number, default: 0 },
         completedOrders: { type: Number, default: 0 },
         cancelledOrders: { type: Number, default: 0 },
+        totalEarnings: { type: Number, default: 0 } // Add this
     },
 }, { timestamps: true })
 

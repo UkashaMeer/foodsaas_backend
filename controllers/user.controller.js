@@ -357,7 +357,7 @@ export const UpdateUser = async (req, res) => {
         const { name, email, phoneNumber, dateOfBirth, gender, addresses } = req.body
         const file = req.file
 
-        const user  = await userModel.findById(req.user._id).select("-password -salt -otpCode -otpExpiresAt -__v")
+        const user = await userModel.findById(req.user._id).select("-password -salt -otpCode -otpExpiresAt -__v")
         if (!user) return res.status(404).json({ status: 404, error: "User not found" })
 
         if (file) {
@@ -367,7 +367,7 @@ export const UpdateUser = async (req, res) => {
             user.profilePicture = result.secure_url
             fs.unlinkSync(file.path)
         }
-        
+
 
         if (name) user.name = name
         if (email) user.email = email
@@ -385,6 +385,65 @@ export const UpdateUser = async (req, res) => {
 
     } catch (err) {
         console.error("Update User Error:", err);
+        res.status(500).json({ status: 500, error: "Internal Server Error" });
+    }
+}
+
+export const getAllCustomers = async (req, res) => {
+    try {
+
+        const customers = await userModel.find({ role: "CUSTOMER" })
+
+        return res.status(200).json({
+            status: 200,
+            customers: customers
+        })
+
+    } catch (err) {
+        console.error("getAllUsers Error:", err);
+        res.status(500).json({ status: 500, error: "Internal Server Error" });
+    }
+}
+
+export const updateCustomer = async (req, res) => {
+    try {
+
+        const { customerId, name, email, phoneNumber, dateOfBirth, gender, isPhoneVerified, isEmailVerified, role, status, addresses } = req.body
+        const file = req.file
+
+        const customer = await userModel.findOne({ role: "CUSTOMER", _id: customerId })
+
+        if (!customer) return res.status(400).json({ error: "Customer not found." })
+
+        if (file) {
+            const result = await cloudinary.uploader.upload(file.path, {
+                folder: "users"
+            })
+            customer.profilePicture = result.secure_url
+            fs.unlinkSync(file.path)
+        }
+
+        if (name) customer.name = name
+        if (email) customer.email = email
+        if (phoneNumber) customer.phoneNumber = phoneNumber
+        if (dateOfBirth) customer.dateOfBirth = dateOfBirth
+        if (gender) customer.gender = gender
+        if (isPhoneVerified) customer.isPhoneVerified = isPhoneVerified
+        if (isEmailVerified) customer.isEmailVerified = isEmailVerified
+        if (role) customer.role = role
+        if (status) customer.status = status
+        if (addresses) {
+            customer.addresses = addresses
+        }
+        await customer.save()
+
+        return res.status(200).json({
+            status: 200,
+            message: "User updated successfully!"
+        })
+
+    } catch (err) {
+        console.error("updateCustomer Error:", err);
         res.status(500).json({ status: 500, error: "Internal Server Error" });
     }
 }
