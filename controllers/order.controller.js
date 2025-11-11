@@ -7,6 +7,7 @@ import itemModel from "../models/item.model.js"
 import orderModel from "../models/order.model.js"
 import cartitemModel from "../models/cartitem.model.js";
 import transactionModel from "../models/transaction.model.js";
+import riderModel from "../models/rider.model.js";
 
 export const createPaymentIntent = async (req, res) => {
   try {
@@ -381,6 +382,89 @@ export const updateOrderStatus = async (req, res) => {
 
   } catch (err) {
     console.error("updateOrderStatus Error:", err);
+    return res.status(500).json({
+      status: 500,
+      error: "Internal Server Error",
+    });
+  }
+}
+
+export const getAllPendingOrders = async (req, res) => {
+  try {
+
+    const pendingOrders = await orderModel.find({
+      status: { $in: ["PENDING", "ACCEPTED", "PREPARING"] }
+    })
+
+    return res.status(200).json({
+      status: 200,
+      pendingOrders
+    })
+
+  } catch (err) {
+    console.error("getAllPendingOrders Error:", err);
+    return res.status(500).json({
+      status: 500,
+      error: "Internal Server Error",
+    });
+  }
+}
+
+
+export const assignOrderToRider = async (req, res) => {
+  try {
+
+    const { riderId, orderId, deliveryInstructions } = req.body
+
+    if (!riderId || !orderId) {
+      return res.status(400).json({ message: "Rider id and order id required!" })
+    }
+
+    const rider = await riderModel.findById(riderId)
+    const order = await orderModel.findById(orderId)
+
+    if (!rider) {
+      return res.status(400).json({ message: "Rider not found" })
+    }
+
+    if (rider.status === "OFFLINE") {
+      return res.status(400).json({ message: "Rider is currently offline." })
+    }
+
+    if (rider.status === "BUSY") {
+      return res.status(400).json({ message: "Rider is currently busy." })
+    }
+
+    if (rider.currentOrder && rider.currentOrder.orderId) {
+      return res.status(400).json({ message: "Rider Already has an assigned order." })
+    }
+
+    if (!order) {
+      return res.status(400).json({ message: "Order not found" })
+    }
+
+    order.status = "ON_THE_WAY"
+    await order.save()
+
+    rider.currentOrder = {
+      orderId: orderId,
+      status: "ASSIGNED",
+      assignedAt: new Date(),
+      deliveryInstruction: deliveryInstructions || ""
+    }
+    rider.status = "BUSY"
+    rider.deliveryStats.totalOrders += 1
+    rider.assignedOrders.push(orderId)
+    rider.ordersAssignedToday.push(orderId)
+    await rider.save()
+
+    return res.status(200).json({
+      status: 200,
+      message: "Order Assigned To Rider Successfully."
+    })
+
+  } catch (err) {
+    console.error("assignOrderToRider Error:", err);
     return res.status(500).json({
       status: 500,
       error: "Internal Server Error",

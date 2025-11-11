@@ -2,20 +2,38 @@ import mongoose, { Schema } from "mongoose";
 
 const RiderSchema = new Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-    currentOrderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order" },
-    isAvailable: Boolean,
-    isActive: Boolean,
+    currentOrder: {
+        orderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order" },
+        status: {
+            type: String,
+            enum: ["ASSIGNED", "PICKED_UP", "ON_THE_WAY", "DELIVERED", "CANCELLED"],
+            default: "ASSIGNED"
+        },
+        assignedAt: Date,
+        pickedUpAt: Date,
+        onTheWayAt: Date,
+        deliveredAt: Date,
+        cancelledAt: Date,
+        deliveryInstruction: String,
+        estimatedDeliveryTime: Date
+    },
+    status: {
+        type: String,
+        enum: ["ONLINE", "OFFLINE", "BUSY"],
+        default: "OFFLINE"
+    },
+    accountStatus: {
+        type: String,
+        enum: ["ACTIVE", "DEACTIVE"],
+        default: "DEACTIVE"
+    },
     vehicleType: String,
     lastActiveAt: Date,
     currentLocation: {
         address: String,
         longitude: Number,
         latitude: Number,
-    },
-    verificationStatus: {
-        type: String,
-        enum: ["PENDING", "VERIFIED", "SUSPENDED"],
-        default: "PENDING"
+        lastUpdated: { type: Date, default: Date.now }
     },
     assignedOrders: [
         {
@@ -34,7 +52,12 @@ const RiderSchema = new Schema({
             type: mongoose.Schema.Types.ObjectId,
             ref: "Order"
         }
-    ]
+    ],
+    deliveryStats: {
+        totalOrders: { type: Number, default: 0 },
+        completedOrders: { type: Number, default: 0 },
+        cancelledOrders: { type: Number, default: 0 },
+    },
 }, { timestamps: true })
 
 export default mongoose.model("Rider", RiderSchema)
