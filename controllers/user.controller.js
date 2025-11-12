@@ -5,44 +5,97 @@ import { sendEmail } from "../utils/email.util.js"
 import { otpGenerator } from "../utils/otpGenerator.util.js"
 import { createToken } from "../utils/jwt.util.js"
 import cloudinary from "../config/cloudinary.js"
+import cartitemModel from "../models/cartitem.model.js"
 
 export const Register = async (req, res) => {
     try {
-        const { name, email, phoneNumber, password } = req.body
+        const { name, email, phoneNumber, password, addresses, guestId } = req.body
 
-        if (!name || !email || !phoneNumber || !password) return res.status(400).json({
-            status: 400,
-            error: "Invalid Inputs"
+        if (!name || !email || !phoneNumber || !password) {
+            return res.status(400).json({
+                status: 400,
+                error: "All fields are required"
+            })
+        }
+
+        const existingUser = await userModel.findOne({
+            $or: [
+                { email: email.toLowerCase() },
+                { phoneNumber: phoneNumber }
+            ]
         })
 
-        const { otp, otpExpiresAt } = otpGenerator()
+        if (existingUser) {
+            return res.status(409).json({
+                status: 409,
+                error: "User with this email or phone number already exists"
+            })
+        }
+
         const hashedPassword = await bcrypt.hash(password, 12)
 
-        const user = await userModel.create({
-            name,
-            email,
-            phoneNumber,
+        const userData = {
+            name: name.trim(),
+            email: email.toLowerCase().trim(),
+            phoneNumber: phoneNumber.trim(),
             password: hashedPassword,
-            salt: "salty",
-            otpCode: otp,
-            otpExpiresAt: otpExpiresAt
-        })
+            salt: "bcrypt",
+            isEmailVerified: false
+        }
 
+        console.log("📍 Processing addresses:", addresses)
+
+        if (addresses && Array.isArray(addresses) && addresses.length > 0) {
+            console.log("📍 Processing addresses:", addresses)
+
+            userData.addresses = addresses.map((addr, index) => ({
+                label: addr.label || `Address ${index + 1}`,
+                address: addr.address,
+                longitude: addr.longitude,
+                latitude: addr.latitude,
+                isDefault: addr.isDefault || (index === 0)
+            }))
+        } else {
+            userData.addresses = []
+        }
+
+        console.log("👤 Final user data:", userData)
+
+        const user = await userModel.create(userData)
+
+        const { otp, otpExpiresAt } = otpGenerator()
+        user.otpCode = otp
+        user.otpExpiresAt = otpExpiresAt
+        await user.save()
         await sendEmail(email, "Verify Your Email", `<p>Your verification code is:</p><h2>${otp}</h2>`)
 
+        let cartItems = []
+        if (guestId) {
+            cartItems = await cartitemModel.find({ guestId: guestId })
+
+            for (let cartItem of cartItems) {
+                cartItem.userId = user._id
+                cartItem.guestId = null
+                await cartItem.save()
+            }
+        }
+
+        console.log(cartItems)
 
         return res.status(201).json({
             status: 201,
-            message: "User Successfully Created",
+            user: user,
+            cartItems
         })
+
     } catch (err) {
-        console.error("REGISTER ERROR:", err);
         return res.status(500).json({
             status: 500,
-            error: "Internal Server Error."
+            error: "Internal Server Error"
         })
     }
 }
+
 
 export const VerifyEmail = async (req, res) => {
     try {
