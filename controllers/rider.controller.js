@@ -291,7 +291,7 @@ export const getRiderAssignedOrders = async (req, res) => {
     try {
         const { riderId } = req.params
 
-        if (!riderId) {
+    if (!riderId) {
             return res.status(400).json({ message: "Rider ID is required!" })
         }
 
@@ -329,16 +329,69 @@ export const getRiderAssignedOrders = async (req, res) => {
         })
     }
 }
-
-// Get rider's order history
-export const getRiderOrderHistory = async (req, res) => {
+export const getRiderOrdersCompletedToday = async (req, res) => {
     try {
         const { riderId } = req.params
-        const { period = "all" } = req.query // today, week, month, all
 
         if (!riderId) {
             return res.status(400).json({ message: "Rider ID is required!" })
         }
+
+        const rider = await riderModel
+            .findById(riderId)
+            .populate({
+                path: "ordersCompletedToday",
+                populate: [
+                    {
+                        path: "items.itemId",
+                        select: "name images price"
+                    },
+                    {
+                        path: "userId",
+                        select: "name phoneNumber"
+                    }
+                ]
+            })
+            .select("ordersCompletedToday")
+
+        if (!rider) {
+            return res.status(404).json({ message: "Rider not found!" })
+        }
+
+        return res.status(200).json({
+            status: 200,
+            ordersCompletedToday: rider.ordersCompletedToday || []
+        })
+
+    } catch (err) {
+        console.error("getRiderOrdersCompletedToday Error:", err)
+        return res.status(500).json({
+            status: 500,
+            error: "Internal Server Error",
+        })
+    }
+}
+
+export const getRiderOrderHistory = async (req, res) => {
+    try {
+        const { riderId } = req.params
+        const { period = "all" } = req.query
+
+        console.log("🔍 Searching for Rider ID:", riderId)
+
+        if (!riderId) {
+            return res.status(400).json({ message: "Rider ID is required!" })
+        }
+
+        // ✅ Pehle check karo konsi rider IDs actually exist karti hain
+        const allRidersInOrders = await orderModel.distinct("riderId", { 
+            riderId: { $exists: true, $ne: null } 
+        })
+        console.log("🚴 All rider IDs in database:", allRidersInOrders)
+
+        // ✅ Check if your riderId exists
+        const riderExists = allRidersInOrders.some(id => id.toString() === riderId)
+        console.log("✅ Does requested riderId exist?", riderExists)
 
         let dateFilter = {}
         const now = new Date()
@@ -354,21 +407,21 @@ export const getRiderOrderHistory = async (req, res) => {
             dateFilter = { deliveredAt: { $gte: startOfMonth } }
         }
 
-        // Find orders delivered by this rider
         const orders = await orderModel
             .find({
-                riderId,
+                riderId: riderId, // Yahan tumhara searched riderId aa raha hai
                 status: "DELIVERED",
                 ...dateFilter
             })
             .populate("items.itemId", "name images price")
             .populate("userId", "name phoneNumber")
+            .populate("riderId", "name phoneNumber") // Rider details bhi lelo
             .sort({ deliveredAt: -1 })
             .lean()
 
-        // Calculate earnings
+        console.log("✅ Final orders found:", orders.length)
+
         const totalEarnings = orders.reduce((sum, order) => {
-            // Assuming delivery charge is 20% of order total or fixed amount
             const deliveryEarning = order.deliveryCharges || Math.round(order.totalPrice * 0.2)
             return sum + deliveryEarning
         }, 0)
@@ -377,7 +430,12 @@ export const getRiderOrderHistory = async (req, res) => {
             status: 200,
             orders,
             totalEarnings,
-            totalOrders: orders.length
+            totalOrders: orders.length,
+            debug: {
+                searchedRiderId: riderId,
+                availableRiderIds: allRidersInOrders,
+                riderExists: riderExists
+            }
         })
 
     } catch (err) {

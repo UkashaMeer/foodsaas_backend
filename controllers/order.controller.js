@@ -444,6 +444,7 @@ export const assignOrderToRider = async (req, res) => {
     }
 
     order.status = "ON_THE_WAY"
+    order.riderId = riderId
     await order.save()
 
     rider.currentOrder = {

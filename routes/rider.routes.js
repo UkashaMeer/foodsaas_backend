@@ -1,6 +1,6 @@
 import e from "express"
 import { authenticate, authorizeRoles } from "../middlewares/authMiddleware.js"
-import { acceptOrder, createRider, deleteRider, getAllRiders, getAvailableOrders, getRiderAssignedOrders, getRiderByUserId, getRiderDashboardStats, getRiderOrderHistory, setRiderAvailablity, updateOrderStatusByRider, updateRider, updateRiderLocation } from "../controllers/rider.controller.js"
+import { acceptOrder, createRider, deleteRider, getAllRiders, getAvailableOrders, getRiderAssignedOrders, getRiderByUserId, getRiderDashboardStats, getRiderOrderHistory, getRiderOrdersCompletedToday, setRiderAvailablity, updateOrderStatusByRider, updateRider, updateRiderLocation } from "../controllers/rider.controller.js"
 const riderRoutes = e.Router()
 
 // Admin routes
@@ -13,6 +13,7 @@ riderRoutes.delete("/delete-rider", authenticate, authorizeRoles("OWNER"), delet
 // Rider routes
 riderRoutes.get("/riders/rider-by-user/:userId", authenticate, authorizeRoles("RIDER"), getRiderByUserId)
 riderRoutes.get("/riders/assigned-orders/:riderId", authenticate, authorizeRoles("RIDER"), getRiderAssignedOrders)
+riderRoutes.get("/riders/orders-completed-today/:riderId", authenticate, authorizeRoles("RIDER"), getRiderOrdersCompletedToday)
 riderRoutes.get("/riders/order-history/:riderId", authenticate, authorizeRoles("RIDER"), getRiderOrderHistory)
 riderRoutes.post("/riders/accept-order", authenticate, authorizeRoles("RIDER"), acceptOrder)
 riderRoutes.put("/riders/update-order-status", authenticate, authorizeRoles("RIDER"), updateOrderStatusByRider)
