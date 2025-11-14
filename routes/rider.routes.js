@@ -1,11 +1,12 @@
 import e from "express"
 import { authenticate, authorizeRoles } from "../middlewares/authMiddleware.js"
-import { acceptOrder, createRider, deleteRider, getAllRiders, getAvailableOrders, getRiderAssignedOrders, getRiderByUserId, getRiderDashboardStats, getRiderOrderHistory, getRiderOrdersCompletedToday, setRiderAvailablity, updateOrderStatusByRider, updateRider, updateRiderLocation } from "../controllers/rider.controller.js"
+import { acceptOrder, createRider, deleteRider, getAllRiders, getAvailableOrders, getOnlineRiders, getRiderAssignedOrders, getRiderByUserId, getRiderDashboardStats, getRiderOrderHistory, getRiderOrdersCompletedToday, setRiderAvailablity, updateOrderStatusByRider, updateRider, updateRiderLocation } from "../controllers/rider.controller.js"
 const riderRoutes = e.Router()
 
 // Admin routes
 riderRoutes.post("/create-rider", authenticate, authorizeRoles("OWNER"), createRider)
 riderRoutes.get("/get-all-riders", authenticate, authorizeRoles("OWNER"), getAllRiders)
+riderRoutes.get("/get-online-riders", authenticate, authorizeRoles("OWNER"), getOnlineRiders)
 riderRoutes.put("/riders/set-availability", authenticate, setRiderAvailablity)
 riderRoutes.put("/update-rider", authenticate, authorizeRoles("OWNER"), updateRider)
 riderRoutes.delete("/delete-rider", authenticate, authorizeRoles("OWNER"), deleteRider)

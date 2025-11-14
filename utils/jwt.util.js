@@ -7,8 +7,11 @@ export const createToken = (user) => {
         email: user.email,
         phoneNumber: user.phoneNumber,
         role: user.role,
+        profilePicture: user.profilePicture ?? "",
+        dateOfBirth: user.dateOfBirth ?? "",
+        gender: user.gender ?? "",
         createdAt: user.createdAt
-    }
+    };
 
-    return jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "7d" })
-}
+    return jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "7d" });
+};

@@ -44,6 +44,7 @@ export const Register = async (req, res) => {
         }
 
         console.log("📍 Processing addresses:", addresses)
+        console.log("📍 Processing guestId:", guestId)
 
         if (addresses && Array.isArray(addresses) && addresses.length > 0) {
             console.log("📍 Processing addresses:", addresses)
@@ -74,13 +75,11 @@ export const Register = async (req, res) => {
             cartItems = await cartitemModel.find({ guestId: guestId })
 
             for (let cartItem of cartItems) {
-                cartItem.userId = user._id
+                cartItem.userId = user?._id
                 cartItem.guestId = null
                 await cartItem.save()
             }
         }
-
-        console.log(cartItems)
 
         return res.status(201).json({
             status: 201,
@@ -151,7 +150,7 @@ export const VerifyEmail = async (req, res) => {
 
 export const Login = async (req, res) => {
     try {
-        const { email, password } = req.body
+        const { email, password, guestId } = req.body
 
         if (!email || !password) {
             return res.status(400).json({
@@ -191,12 +190,24 @@ export const Login = async (req, res) => {
             })
         }
 
+        let cartItems = []
+        if (guestId) {
+            cartItems = await cartitemModel.find({ guestId: guestId })
+
+            for (let cartItem of cartItems) {
+                cartItem.userId = user._id
+                cartItem.guestId = null
+                await cartItem.save()
+            }
+        }
+
         const token = createToken(user)
 
         return res.status(200).json({
             status: 200,
             message: "Login Successfully.",
             token: token,
+            cartItems,
             data: {
                 _id: user._id,
                 name: user.name,
@@ -421,11 +432,15 @@ export const UpdateUser = async (req, res) => {
             fs.unlinkSync(file.path)
         }
 
+        if (dateOfBirth && dateOfBirth !== "null") {
+            user.dateOfBirth = dateOfBirth
+        } else if (dateOfBirth === "null" || dateOfBirth === null) {
+            user.dateOfBirth = null
+        }
 
         if (name) user.name = name
         if (email) user.email = email
         if (phoneNumber) user.phoneNumber = phoneNumber
-        if (dateOfBirth) user.dateOfBirth = dateOfBirth
         if (gender) user.gender = gender.toUpperCase()
         if (addresses) user.addresses = addresses
         user.save()

@@ -100,28 +100,35 @@ export const getAllRiders = async (req, res) => {
 }
 
 export const setRiderAvailablity = async (req, res) => {
-
     try {
+        const { riderId, status } = req.body;
 
-        const { riderId, status } = req.body
+        const rider = await riderModel.findById(riderId);
+        if (!rider) {
+            return res.status(404).json({
+                status: 404,
+                error: "Rider not found"
+            });
+        }
 
-        if (!riderId || !status) return res.status(400).json({ message: "Required fields are missing!" })
+        if (Array.isArray(rider.currentOrder) || 
+            (rider.currentOrder && !rider.currentOrder.orderId)) {
+            rider.currentOrder = undefined;
+        }
 
-        const rider = await riderModel.findById(riderId)
-
-        if (!rider) return res.status(400).json({ message: "Rider not found!" })
-
-        if (status === "ONLINE") rider.status = "ONLINE"
-        if (status === "OFFLINE") rider.status = "OFFLINE"
-        if (status === "BUSY") rider.status = "BUSY"
-
-        await rider.save()
+        rider.status = status;
+        rider.lastActiveAt = new Date();
+        
+        await rider.save();
 
         return res.status(200).json({
             status: 200,
-            message: `Status changed successfull to ${rider.status}`
-        })
-
+            message: `Rider is now ${status.toLowerCase()}`,
+            rider: {
+                status: rider.status,
+                lastActiveAt: rider.lastActiveAt
+            }
+        });
 
     } catch (err) {
         console.error("setRiderAvailablity Error:", err);
@@ -130,10 +137,7 @@ export const setRiderAvailablity = async (req, res) => {
             error: "Internal Server Error",
         });
     }
-
-
 }
-
 
 export const updateRider = async (req, res) => {
 
@@ -170,7 +174,7 @@ export const updateRider = async (req, res) => {
         if (vehicleType) riderUpdates.vehicleType = vehicleType
         if (status) riderUpdates.status = status
         if (accountStatus) riderUpdates.accountStatus = accountStatus
-        
+
         if (currentLocation) {
             riderUpdates.currentLocation = {
                 address: currentLocation.address || rider.currentLocation?.address,
@@ -204,39 +208,39 @@ export const updateRider = async (req, res) => {
 
 
 export const deleteRider = async (req, res) => {
-  try {
-    const { riderId } = req.body;
+    try {
+        const { riderId } = req.body;
 
-    if (!riderId) {
-      return res.status(400).json({ error: "Rider id is missing!" });
+        if (!riderId) {
+            return res.status(400).json({ error: "Rider id is missing!" });
+        }
+
+        // Find the rider first
+        const rider = await riderModel.findById(riderId);
+
+        if (!rider) {
+            return res.status(404).json({ error: "Rider not found!" });
+        }
+
+        // Delete linked user if exists
+        if (rider.userId) {
+            await userModel.findByIdAndDelete(rider.userId);
+        }
+
+        // Delete rider itself
+        await riderModel.findByIdAndDelete(riderId);
+
+        return res.status(200).json({
+            status: 200,
+            message: "Rider and linked user deleted successfully.",
+        });
+    } catch (err) {
+        console.error("deleteRider Error:", err);
+        return res.status(500).json({
+            status: 500,
+            error: "Internal Server Error",
+        });
     }
-
-    // Find the rider first
-    const rider = await riderModel.findById(riderId);
-
-    if (!rider) {
-      return res.status(404).json({ error: "Rider not found!" });
-    }
-
-    // Delete linked user if exists
-    if (rider.userId) {
-      await userModel.findByIdAndDelete(rider.userId);
-    }
-
-    // Delete rider itself
-    await riderModel.findByIdAndDelete(riderId);
-
-    return res.status(200).json({
-      status: 200,
-      message: "Rider and linked user deleted successfully.",
-    });
-  } catch (err) {
-    console.error("deleteRider Error:", err);
-    return res.status(500).json({
-      status: 500,
-      error: "Internal Server Error",
-    });
-  }
 };
 
 
@@ -291,7 +295,7 @@ export const getRiderAssignedOrders = async (req, res) => {
     try {
         const { riderId } = req.params
 
-    if (!riderId) {
+        if (!riderId) {
             return res.status(400).json({ message: "Rider ID is required!" })
         }
 
@@ -384,8 +388,8 @@ export const getRiderOrderHistory = async (req, res) => {
         }
 
         // ✅ Pehle check karo konsi rider IDs actually exist karti hain
-        const allRidersInOrders = await orderModel.distinct("riderId", { 
-            riderId: { $exists: true, $ne: null } 
+        const allRidersInOrders = await orderModel.distinct("riderId", {
+            riderId: { $exists: true, $ne: null }
         })
         console.log("🚴 All rider IDs in database:", allRidersInOrders)
 
@@ -503,80 +507,71 @@ export const acceptOrder = async (req, res) => {
     }
 }
 
-// Rider updates order status
 export const updateOrderStatusByRider = async (req, res) => {
     try {
-        const { riderId, orderId, status } = req.body
+        const { riderId, orderId, status } = req.body;
 
         if (!riderId || !orderId || !status) {
-            return res.status(400).json({ message: "All fields are required!" })
+            return res.status(400).json({ message: "All fields are required!" });
         }
 
-        const rider = await riderModel.findById(riderId)
-        const order = await orderModel.findById(orderId)
+        const rider = await riderModel.findById(riderId);
+        const order = await orderModel.findById(orderId);
 
-        if (!rider) {
-            return res.status(404).json({ message: "Rider not found!" })
-        }
-
-        if (!order) {
-            return res.status(404).json({ message: "Order not found!" })
-        }
+        if (!rider) return res.status(404).json({ message: "Rider not found!" });
+        if (!order) return res.status(404).json({ message: "Order not found!" });
 
         if (order.riderId.toString() !== riderId) {
-            return res.status(403).json({ message: "This order is not assigned to you!" })
+            return res.status(403).json({ message: "This order is not assigned to you!" });
         }
 
-        // Update order status
-        order.status = status
-        
-        if (status === "PICKED_UP") {
-            order.pickedUpAt = new Date()
-            // Update rider's current order status
-            if (rider.currentOrder && rider.currentOrder.orderId.toString() === orderId) {
-                rider.currentOrder.status = "PICKED_UP"
-                rider.currentOrder.pickedUpAt = new Date()
-            }
-        } else if (status === "ON_THE_WAY") {
-            order.onTheWayAt = new Date()
-            if (rider.currentOrder && rider.currentOrder.orderId.toString() === orderId) {
-                rider.currentOrder.status = "ON_THE_WAY"
-                rider.currentOrder.onTheWayAt = new Date()
-            }
-        } else if (status === "DELIVERED") {
-            order.deliveredAt = new Date()
-            order.paymentStatus = "PAID"
-            
+        // Update order timestamps & status
+        if (status === "PICKED_BY_RIDER") {
+            order.status = "PICKED_BY_RIDER";
+            order.pickedUpAt = new Date();
+        }
+
+        if (status === "ON_THE_WAY") {
+            order.status = "ON_THE_WAY";
+            order.onTheWayAt = new Date();
+        }
+
+        if (status === "DELIVERED") {
+            order.status = "DELIVERED";
+            order.deliveredAt = new Date();
+            order.paymentStatus = "PAID";
+
             // Update rider stats
-            rider.deliveryStats.completedOrders += 1
-            rider.ordersCompletedToday.push(orderId)
-            
+            rider.deliveryStats.completedOrders += 1;
+            rider.ordersCompletedToday.push(orderId);
+
             // Clear current order
-            rider.currentOrder = null
-            rider.status = "ONLINE"
-            
-            // Remove from assigned orders
+            rider.currentOrder = null;
+            rider.status = "ONLINE";
+
+            // Remove from assigned list
             rider.assignedOrders = rider.assignedOrders.filter(
-                assignedOrder => assignedOrder.toString() !== orderId
-            )
+                o => o.toString() !== orderId
+            );
         }
 
-        await order.save()
-        await rider.save()
+        await order.save();
+        await rider.save();
 
         return res.status(200).json({
             status: 200,
             message: `Order status updated to ${status}`
-        })
+        });
 
     } catch (err) {
-        console.error("updateOrderStatusByRider Error:", err)
+        console.error("updateOrderStatusByRider Error:", err);
         return res.status(500).json({
             status: 500,
             error: "Internal Server Error",
-        })
+        });
     }
-}
+};
+
 
 // Update rider's current location
 export const updateRiderLocation = async (req, res) => {
@@ -725,6 +720,25 @@ export const getRiderDashboardStats = async (req, res) => {
         return res.status(200).json({
             status: 200,
             stats
+        })
+
+    } catch (err) {
+        console.error("getRiderDashboardStats Error:", err)
+        return res.status(500).json({
+            status: 500,
+            error: "Internal Server Error",
+        })
+    }
+}
+
+export const getOnlineRiders = async (req, res) => {
+    try {
+        
+        const onlineRiders = await riderModel.find({ status: "ONLINE" }).populate("userId", "name email phoneNumber")
+
+        return res.status(200).json({
+            status: 200,
+            riders: onlineRiders.length > 0 ? onlineRiders : []
         })
 
     } catch (err) {

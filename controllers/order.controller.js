@@ -51,7 +51,6 @@ export const createOrder = async (req, res) => {
       !phoneNumber ||
       !email ||
       !address ||
-      !city ||
       !userId ||
       !items?.length ||
       !paymentMethod ||
@@ -144,14 +143,14 @@ export const createOrder = async (req, res) => {
         phoneNumber,
         email,
         address,
-        city,
+        city: city,
         paymentMethod,
         totalPrice: totalOrderAmount,
         deliveryCharges: deliveryFee,
         instructions,
         stripePaymentIntentId: paymentIntent.id,
         paymentStatus: 'PENDING',
-        exchangeRate: exchangeRate, // Store exchange rate for reference
+        exchangeRate: exchangeRate,
         originalCurrency: 'PKR',
         chargedAmountUSD: amountInUSD,
         transactionId: transaction._id
@@ -177,7 +176,7 @@ export const createOrder = async (req, res) => {
         amount: totalOrderAmount,
         currency: "PKR",
         method: "cod",
-        status: "completed", // COD is considered completed immediately
+        status: "completed",
         description: `COD payment for order ${orderNumber}`,
         paidAt: new Date()
       });
@@ -190,7 +189,7 @@ export const createOrder = async (req, res) => {
         phoneNumber,
         email,
         address,
-        city,
+        city: city,
         paymentMethod,
         totalPrice: totalOrderAmount,
         deliveryCharges: deliveryFee,
@@ -254,7 +253,6 @@ export const confirmStripePayment = async (req, res) => {
         orderId,
         {
           paymentStatus: 'PAID',
-          status: 'ACCEPTED'
         },
         { new: true }
       ).populate("items.itemId");
@@ -368,7 +366,7 @@ export const updateOrderStatus = async (req, res) => {
 
     if (status === "ACCEPTED") orderToUpdate.status = status
     if (status === "CANCELLED") orderToUpdate.status = status
-    if (status === "PREPARING") orderToUpdate.status = status
+    if (status === "PICKED_BY_RIDER") orderToUpdate.status = status
     if (status === "ON_THE_WAY") orderToUpdate.status = status
     if (status === "DELIVERED") orderToUpdate.status = status
 
@@ -413,7 +411,6 @@ export const getAllPendingOrders = async (req, res) => {
 
 export const assignOrderToRider = async (req, res) => {
   try {
-
     const { riderId, orderId, deliveryInstructions } = req.body
 
     if (!riderId || !orderId) {
@@ -431,44 +428,66 @@ export const assignOrderToRider = async (req, res) => {
       return res.status(400).json({ message: "Rider is currently offline." })
     }
 
-    if (rider.status === "BUSY") {
-      return res.status(400).json({ message: "Rider is currently busy." })
-    }
-
-    if (rider.currentOrder && rider.currentOrder.orderId) {
-      return res.status(400).json({ message: "Rider Already has an assigned order." })
-    }
-
-    if (!order) {
-      return res.status(400).json({ message: "Order not found" })
-    }
-
-    order.status = "ON_THE_WAY"
     order.riderId = riderId
+    order.onTheWayAt = new Date()
     await order.save()
 
     rider.currentOrder = {
       orderId: orderId,
       status: "ASSIGNED",
       assignedAt: new Date(),
-      deliveryInstruction: deliveryInstructions || ""
+      deliveryInstruction: deliveryInstructions || "",
+      estimatedDeliveryTime: new Date(Date.now() + 30 * 60 * 1000) 
     }
+    
     rider.status = "BUSY"
+    rider.lastActiveAt = new Date()
+    
+    if (!rider.deliveryStats) {
+      rider.deliveryStats = {
+        totalOrders: 0,
+        completedOrders: 0,
+        cancelledOrders: 0,
+        totalEarnings: 0
+      }
+    }
     rider.deliveryStats.totalOrders += 1
+    
+    if (!rider.assignedOrders) {
+      rider.assignedOrders = []
+    }
     rider.assignedOrders.push(orderId)
-    rider.ordersAssignedToday.push(orderId)
+    
+    if (!rider.ordersAssignedToday) {
+      rider.ordersAssignedToday = []
+    }
+    
+    const isAlreadyAssignedToday = rider.ordersAssignedToday.some(assignedOrderId => 
+      assignedOrderId.toString() === orderId.toString()
+    )
+    
+    if (!isAlreadyAssignedToday) {
+      rider.ordersAssignedToday.push(orderId)
+    }
+    
     await rider.save()
 
     return res.status(200).json({
       status: 200,
-      message: "Order Assigned To Rider Successfully."
+      message: "Order Assigned To Rider Successfully.",
+      data: {
+        orderId: orderId,
+        riderId: riderId,
+        assignedAt: new Date()
+      }
     })
 
   } catch (err) {
-    console.error("assignOrderToRider Error:", err);
+    console.error("❌ assignOrderToRider Error:", err);
     return res.status(500).json({
       status: 500,
       error: "Internal Server Error",
+      message: err.message
     });
   }
 }
