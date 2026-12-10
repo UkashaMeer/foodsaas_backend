@@ -13,8 +13,8 @@ RUN npm install
 # Copy the rest of the project
 COPY . .
 
-# Expose your backend port (change if different)
+# Dokploy/Coolify must publish this same port (or set PORT in the app env).
+ENV PORT=5000
 EXPOSE 5000
 
-# Start your server
 CMD ["npm", "start"]
