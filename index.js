@@ -1,5 +1,4 @@
-import dotenv from "dotenv"
-dotenv.config()
+import "./boot.js"
 import e from "express";
 import cors from "cors"
 import { connectMongodb } from "./connection.js";
@@ -12,7 +11,8 @@ import transactionRoutes from "./routes/transaction.routes.js";
 import riderRoutes from "./routes/rider.routes.js";
 
 const app = e()
-const PORT = process.env.PORT || 5000
+const configuredPort = Number(process.env.PORT) || 5000
+const listenPorts = [...new Set([5000, configuredPort].filter((port) => Number.isFinite(port) && port > 0))]
 
 app.use(e.json())
 
@@ -88,10 +88,14 @@ app.get("/", (req, res) => {
 app.get("/health", (req, res) => {
     res.status(200).json({
         status: "ok",
-        port: Number(PORT)
+        ports: listenPorts
     })
 })
 
-app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server Running on 0.0.0.0:${PORT}`)
-})
+for (const port of listenPorts) {
+    app.listen(port, "0.0.0.0", () => {
+        console.log(`Server Running on 0.0.0.0:${port}`)
+    }).on("error", (err) => {
+        console.error(`Listen error on ${port}:`, err?.message || err)
+    })
+}
