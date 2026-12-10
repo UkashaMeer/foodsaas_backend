@@ -1,7 +1,6 @@
 import dotenv from "dotenv";
 dotenv.config();
 import Stripe from "stripe";
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY)
 import userModel from "../models/user.model.js"
 import itemModel from "../models/item.model.js"
 import orderModel from "../models/order.model.js"
@@ -9,12 +8,19 @@ import cartitemModel from "../models/cartitem.model.js";
 import transactionModel from "../models/transaction.model.js";
 import riderModel from "../models/rider.model.js";
 
+const getStripe = () => {
+  if (!process.env.STRIPE_SECRET_KEY) {
+    throw new Error("STRIPE_SECRET_KEY is not set")
+  }
+  return new Stripe(process.env.STRIPE_SECRET_KEY)
+}
+
 export const createPaymentIntent = async (req, res) => {
   try {
     const { amount, currency = 'pkr' } = req.body;
 
     // Create a PaymentIntent with the order amount and currency
-    const paymentIntent = await stripe.paymentIntents.create({
+    const paymentIntent = await getStripe().paymentIntents.create({
       amount: Math.round(amount * 100), // Stripe expects amount in cents/pence
       currency: currency,
       automatic_payment_methods: {
@@ -109,7 +115,7 @@ export const createOrder = async (req, res) => {
       const exchangeRate = 0.0036; // 1 PKR = 0.0036 USD
       const amountInUSD = totalOrderAmount * exchangeRate;
 
-      const paymentIntent = await stripe.paymentIntents.create({
+      const paymentIntent = await getStripe().paymentIntents.create({
         amount: Math.round(amountInUSD * 100), // Convert to cents
         currency: 'usd',
         payment_method_types: ['card'],
@@ -233,7 +239,7 @@ export const confirmStripePayment = async (req, res) => {
     }
 
     // Retrieve payment intent from Stripe
-    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+    const paymentIntent = await getStripe().paymentIntents.retrieve(paymentIntentId);
 
     if (paymentIntent.status === 'succeeded') {
       // Update transaction status

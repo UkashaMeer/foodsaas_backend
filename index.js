@@ -62,9 +62,13 @@ app.use(cors({
 app.options(/.*/, cors())
 app.use(e.urlencoded({ extended: true }))
 
-connectMongodb(process.env.MONGODB_URL).then(() => {
-    console.log("Mongodb is connected")
-})
+connectMongodb(process.env.MONGODB_URL)
+    .then(() => {
+        console.log("Mongodb is connected")
+    })
+    .catch((err) => {
+        console.error("Mongodb connection failed:", err?.message || err)
+    })
 
 app.use("/api/user", userRoutes)
 app.use("/api", categoryRoutes)
@@ -81,6 +85,13 @@ app.get("/", (req, res) => {
     })
 })
 
+app.get("/health", (req, res) => {
+    res.status(200).json({
+        status: "ok",
+        port: Number(PORT)
+    })
+})
+
 app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server Running on ${PORT}`)
+    console.log(`Server Running on 0.0.0.0:${PORT}`)
 })
