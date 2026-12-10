@@ -1,4 +1,4 @@
-import bcrypt from "bcrypt"
+import bcrypt from "bcryptjs"
 import fs from "fs"
 import userModel from "../models/user.model.js"
 import { sendEmail } from "../utils/email.util.js"

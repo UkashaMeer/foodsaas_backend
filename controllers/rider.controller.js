@@ -1,4 +1,4 @@
-import bcrypt from "bcrypt"
+import bcrypt from "bcryptjs"
 import userModel from "../models/user.model.js"
 import riderModel from "../models/rider.model.js"
 import orderModel from "../models/order.model.js"
