@@ -46,16 +46,20 @@ const isAllowedOrigin = (origin) => {
 
 app.use(cors({
     origin: function (origin, callback) {
+        // Reflect allowed origins. Unknown origins get no CORS headers
+        // instead of a thrown error, so preflight never becomes a 500.
         if (isAllowedOrigin(origin)) {
             callback(null, true)
         } else {
             callback(null, false)
         }
     },
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "Accept"],
     credentials: true,
+    optionsSuccessStatus: 204,
 }))
+app.options(/.*/, cors())
 app.use(e.urlencoded({ extended: true }))
 
 connectMongodb(process.env.MONGODB_URL).then(() => {
