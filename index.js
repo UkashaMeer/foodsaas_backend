@@ -12,27 +12,44 @@ import transactionRoutes from "./routes/transaction.routes.js";
 import riderRoutes from "./routes/rider.routes.js";
 
 const app = e()
-const PORT = 5000
+const PORT = process.env.PORT || 5000
 
 app.use(e.json())
 
-const allowedOrigins = [
-  "https://foodsaas-frontend-kx1fewmt4-ukashameers-projects.vercel.app",
-  "https://foodsaas-frontend-ley951n04-ukashameers-projects.vercel.app",
-  "https://foodsaas-frontend.vercel.app",
-  "http://localhost:3000"
-];
+const extraOrigins = (process.env.FRONTEND_ORIGIN || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean)
 
-// Updated CORS configuration
+const allowedOrigins = [
+    "https://foodsaas-frontend-kx1fewmt4-ukashameers-projects.vercel.app",
+    "https://foodsaas-frontend-ley951n04-ukashameers-projects.vercel.app",
+    "https://foodsaas-frontend.vercel.app",
+    "http://localhost:3000",
+    ...extraOrigins,
+]
+
+const isAllowedOrigin = (origin) => {
+    if (!origin) return true
+    if (allowedOrigins.includes(origin)) return true
+    try {
+        const url = new URL(origin)
+        return (
+            url.protocol === "https:" &&
+            url.hostname.endsWith(".vercel.app") &&
+            url.hostname.includes("foodsaas-frontend")
+        )
+    } catch {
+        return false
+    }
+}
+
 app.use(cors({
     origin: function (origin, callback) {
-        // Allow requests with no origin (like mobile apps or curl requests)
-        if (!origin) return callback(null, true);
-        
-        if (allowedOrigins.indexOf(origin) !== -1) {
-            callback(null, true);
+        if (isAllowedOrigin(origin)) {
+            callback(null, true)
         } else {
-            callback(new Error('Not allowed by CORS'));
+            callback(null, false)
         }
     },
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
@@ -60,6 +77,6 @@ app.get("/", (req, res) => {
     })
 })
 
-app.listen(PORT, () => {
+app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server Running on ${PORT}`)
 })
